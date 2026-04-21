@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ICD-10 AI Coding Agent</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  .header {
+    background: #1e293b;
+    border-bottom: 1px solid #334155;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .header-icon {
+    width: 40px; height: 40px;
+    background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+  }
+  .header h1 { font-size: 18px; font-weight: 600; }
+  .header p { font-size: 12px; color: #94a3b8; }
+  .status {
+    margin-left: auto;
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: #94a3b8;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #ef4444;
+  }
+  .status-dot.connected { background: #22c55e; }
+
+  /* Chat area */
+  .chat-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .welcome {
+    text-align: center;
+    padding: 40px 20px;
+    color: #64748b;
+  }
+  .welcome h2 { font-size: 22px; color: #94a3b8; margin-bottom: 8px; }
+  .welcome p { font-size: 14px; margin-bottom: 20px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .example-btn {
+    background: #1e293b;
+    border: 1px solid #334155;
+    color: #94a3b8;
+    padding: 8px 16px;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+  }
+  .example-btn:hover { border-color: #3b82f6; color: #e2e8f0; }
+
+  /* Messages */
+  .message {
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    gap: 12px;
+  }
+  .message.user { justify-content: flex-end; }
+  .message.user .msg-content {
+    background: #3b82f6;
+    color: white;
+    border-radius: 16px 16px 4px 16px;
+  }
+
+  .msg-avatar {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .message.bot .msg-avatar { background: #1e293b; border: 1px solid #334155; }
+
+  .msg-content {
+    padding: 12px 16px;
+    border-radius: 16px 16px 16px 4px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  /* ICD-10 result cards */
+  .results-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .icd-card {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 10px;
+    padding: 14px;
+    transition: border-color 0.2s;
+  }
+  .icd-card:hover { border-color: #3b82f6; }
+  .icd-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .icd-code {
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+    font-size: 15px;
+    font-weight: 700;
+    color: #3b82f6;
+    background: rgba(59,130,246,0.1);
+    padding: 2px 10px;
+    border-radius: 6px;
+  }
+  .icd-confidence {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+  .conf-high { background: rgba(34,197,94,0.15); color: #22c55e; }
+  .conf-mid  { background: rgba(234,179,8,0.15);  color: #eab308; }
+  .conf-low  { background: rgba(239,68,68,0.15);  color: #ef4444; }
+  .icd-desc {
+    font-size: 13px;
+    color: #e2e8f0;
+    margin-bottom: 6px;
+  }
+  .icd-reason {
+    font-size: 12px;
+    color: #64748b;
+    font-style: italic;
+  }
+
+  /* Meta info */
+  .meta-bar {
+    display: flex;
+    gap: 16px;
+    margin-top: 8px;
+    font-size: 11px;
+    color: #475569;
+  }
+  .meta-bar span { display: flex; align-items: center; gap: 4px; }
+
+  /* Typing indicator */
+  .typing { display: flex; gap: 4px; padding: 8px 0; }
+  .typing span {
+    width: 8px; height: 8px;
+    background: #64748b;
+    border-radius: 50%;
+    animation: bounce 1.4s infinite ease-in-out;
+  }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Error message */
+  .error-msg {
+    background: rgba(239,68,68,0.1);
+    border: 1px solid rgba(239,68,68,0.3);
+    color: #fca5a5;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-top: 8px;
+  }
+
+  /* Input area */
+  .input-area {
+    background: #1e293b;
+    border-top: 1px solid #334155;
+    padding: 16px 24px;
+  }
+  .input-wrapper {
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+  }
+  .input-wrapper textarea {
+    flex: 1;
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: #e2e8f0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 14px;
+    font-family: inherit;
+    resize: none;
+    min-height: 48px;
+    max-height: 120px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-wrapper textarea:focus { border-color: #3b82f6; }
+  .input-wrapper textarea::placeholder { color: #475569; }
+
+  .send-btn {
+    width: 48px; height: 48px;
+    background: #3b82f6;
+    border: none;
+    border-radius: 12px;
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .send-btn:hover { background: #2563eb; }
+  .send-btn:disabled { background: #334155; cursor: not-allowed; }
+  .send-btn svg { width: 20px; height: 20px; }
+
+  /* Scrollbar */
+  .chat-container::-webkit-scrollbar { width: 6px; }
+  .chat-container::-webkit-scrollbar-track { background: transparent; }
+  .chat-container::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">🏥</div>
+  <div>
+    <h1>ICD-10 AI Coding Agent</h1>
+    <p>Powered by LangGraph + Neo4j + Gemini</p>
+  </div>
+  <div class="status">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Checking...</span>
+  </div>
+</div>
+
+<div class="chat-container" id="chatContainer">
+  <div class="welcome" id="welcome">
+    <h2>Describe a condition, get the ICD-10 code</h2>
+    <p>Enter one or multiple disease descriptions and the AI agent will map them to ICD-10 codes using a Neo4j knowledge graph.</p>
+    <div class="examples">
+      <button class="example-btn" onclick="useExample(this)">essential hypertension</button>
+      <button class="example-btn" onclick="useExample(this)">type 2 diabetes with kidney disease</button>
+      <button class="example-btn" onclick="useExample(this)">acute pneumonia and migraine</button>
+      <button class="example-btn" onclick="useExample(this)">lower back pain with sciatica</button>
+      <button class="example-btn" onclick="useExample(this)">moderate persistent asthma</button>
+    </div>
+  </div>
+</div>
+
+<div class="input-area">
+  <div class="input-wrapper">
+    <textarea
+      id="userInput"
+      placeholder="Describe a medical condition... (e.g. 'patient presents with high blood pressure and diabetes')"
+      rows="1"
+      onkeydown="handleKey(event)"
+      oninput="autoResize(this)"
+    ></textarea>
+    <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"></line>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<script>
+const API_URL = window.location.origin;
+const API_KEY = 'test-api-key-123';
+let messageCount = 0;
+
+// Check server health on load
+async function checkHealth() {
+  try {
+    const res = await fetch(`${API_URL}/ready`);
+    const data = await res.json();
+    const dot = document.getElementById('statusDot');
+    const text = document.getElementById('statusText');
+    if (data.status === 'ready') {
+      dot.classList.add('connected');
+      text.textContent = `Connected · ${data.codes_loaded.toLocaleString()} codes · ${data.llm_provider}`;
+    } else {
+      text.textContent = 'Not ready';
+    }
+  } catch {
+    document.getElementById('statusText').textContent = 'Offline';
+  }
+}
+checkHealth();
+
+function useExample(btn) {
+  document.getElementById('userInput').value = btn.textContent;
+  sendMessage();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function scrollToBottom() {
+  const c = document.getElementById('chatContainer');
+  c.scrollTop = c.scrollHeight;
+}
+
+function addMessage(role, html) {
+  const welcome = document.getElementById('welcome');
+  if (welcome) welcome.remove();
+
+  const container = document.getElementById('chatContainer');
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+
+  if (role === 'user') {
+    div.innerHTML = `
+      <div class="msg-content">${escapeHtml(html)}</div>
+    `;
+  } else {
+    div.innerHTML = `
+      <div class="msg-avatar">🤖</div>
+      <div class="msg-content">${html}</div>
+    `;
+  }
+
+  container.appendChild(div);
+  scrollToBottom();
+  return div;
+}
+
+function addTyping() {
+  const div = addMessage('bot', `
+    <div class="typing">
+      <span></span><span></span><span></span>
+    </div>
+    <span style="font-size:12px;color:#64748b;">Analyzing with LangGraph pipeline...</span>
+  `);
+  div.id = 'typingIndicator';
+  return div;
+}
+
+function removeTyping() {
+  const el = document.getElementById('typingIndicator');
+  if (el) el.remove();
+}
+
+function escapeHtml(text) {
+  const d = document.createElement('div');
+  d.textContent = text;
+  return d.innerHTML;
+}
+
+function confidenceClass(c) {
+  if (c >= 0.7) return 'conf-high';
+  if (c >= 0.4) return 'conf-mid';
+  return 'conf-low';
+}
+
+function formatResults(data) {
+  let html = '';
+
+  for (const result of data.results) {
+    if (result.matches.length === 0 && !result.error) {
+      html += `
+        <div style="margin-bottom:8px;">
+          <strong>${escapeHtml(result.input_description)}</strong>
+          <div class="error-msg">No matching ICD-10 codes found in the knowledge graph.</div>
+        </div>`;
+      continue;
+    }
+
+    if (result.error) {
+      html += `
+        <div style="margin-bottom:8px;">
+          <strong>${escapeHtml(result.input_description)}</strong>
+          <div class="error-msg">${escapeHtml(result.error)}</div>
+        </div>`;
+      continue;
+    }
+
+    html += `<div style="margin-bottom:4px;font-size:13px;color:#94a3b8;">
+      Results for: <strong>${escapeHtml(result.input_description)}</strong>
+    </div>`;
+    html += '<div class="results-grid">';
+
+    for (const m of result.matches) {
+      html += `
+        <div class="icd-card">
+          <div class="icd-card-header">
+            <span class="icd-code">${escapeHtml(m.code)}</span>
+            <span class="icd-confidence ${confidenceClass(m.confidence)}">
+              ${(m.confidence * 100).toFixed(0)}% confidence
+            </span>
+          </div>
+          <div class="icd-desc">${escapeHtml(m.description)}</div>
+          <div class="icd-reason">${escapeHtml(m.match_reason)}</div>
+        </div>`;
+    }
+
+    html += '</div>';
+  }
+
+  html += `
+    <div class="meta-bar">
+      <span>🔑 ${escapeHtml(data.transaction_id.slice(0, 8))}...</span>
+      <span>🤖 ${escapeHtml(data.llm_provider)}${data.llm_model ? ' / ' + escapeHtml(data.llm_model) : ''}</span>
+      <span>⏱ ${data.total_elapsed_ms.toLocaleString()}ms</span>
+    </div>`;
+
+  return html;
+}
+
+async function sendMessage() {
+  const input = document.getElementById('userInput');
+  const btn = document.getElementById('sendBtn');
+  const text = input.value.trim();
+  if (!text) return;
+
+  // Add user message
+  addMessage('user', text);
+  input.value = '';
+  input.style.height = 'auto';
+  btn.disabled = true;
+
+  // Show typing
+  addTyping();
+
+  try {
+    const res = await fetch(`${API_URL}/api/v1/code`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': API_KEY,
+      },
+      body: JSON.stringify({
+        diagnoses: [{ id: `d${++messageCount}`, description: text }],
+      }),
+    });
+
+    removeTyping();
+
+    if (!res.ok) {
+      const errText = await res.text();
+      addMessage('bot', `<div class="error-msg">HTTP ${res.status}: ${escapeHtml(errText)}</div>`);
+      return;
+    }
+
+    const data = await res.json();
+    addMessage('bot', formatResults(data));
+
+  } catch (err) {
+    removeTyping();
+    addMessage('bot', `<div class="error-msg">Connection error: ${escapeHtml(err.message)}</div>`);
+  } finally {
+    btn.disabled = false;
+    input.focus();
+  }
+}
+</script>
+</body>
+</html>

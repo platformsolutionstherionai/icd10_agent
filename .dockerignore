@@ -1,0 +1,33 @@
+# Keep the build context small.
+# Note: neo4j_init/ is NOT excluded — the Neo4j image build needs those CSVs.
+
+# Runtime / local state
+neo4j_data/
+logs/*.log
+logs/*.log.*
+.pytest_cache/
+htmlcov/
+.coverage
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Environments / secrets (use Render envVars instead of .env in image)
+.env
+.env.*
+
+# Git / IDE / OS
+.git/
+.github/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Docs (not needed in containers)
+README.md
+*.md

@@ -1,0 +1,50 @@
+services:
+  # ───────────────────────────────────────────────────────────────
+  # Neo4j — self-bootstrapping custom image that bundles the ICD-10 KG
+  # First boot: loads 73,894 codes from baked-in CSVs (~90 seconds).
+  # Data persisted on host at ./neo4j_data so subsequent boots are fast.
+  # ───────────────────────────────────────────────────────────────
+  neo4j:
+    build:
+      context: .
+      dockerfile: docker/neo4j.Dockerfile
+    container_name: icd10_neo4j
+    ports:
+      - "7474:7474"   # Browser
+      - "7687:7687"   # Bolt
+    environment:
+      NEO4J_AUTH: neo4j/Welcome1
+      NEO4J_PLUGINS: '[]'
+    volumes:
+      - ./neo4j_data/data:/data
+      - ./neo4j_data/logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p Welcome1 'MATCH (m:_LoadMarker {id:\"icd10\"}) RETURN count(m)' | grep -q '1'"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 120s   # allow initial bulk-load to complete
+    restart: unless-stopped
+
+  # ───────────────────────────────────────────────────────────────
+  # FastAPI application
+  # ───────────────────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: icd10_api
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      NEO4J_URI: neo4j://neo4j:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: Welcome1
+      PYTHONPATH: /app
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

@@ -1,0 +1,31 @@
+# Logs
+logs/*.log
+logs/*.log.*
+
+# Neo4j runtime data (bundled bootstrap CSVs in neo4j_init/ are tracked)
+neo4j_data/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Pytest
+.pytest_cache/
+htmlcov/
+.coverage
